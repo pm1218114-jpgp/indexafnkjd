@@ -162,7 +162,8 @@
       for (const f of FACES) {
         if (getB(x + f.d[0], y + f.d[1], z + f.d[2]) !== 0) continue;
         const c = COLS[b][f.t];
-        for (const i of) {
+        const tri =;
+        for (const i of tri) {
           const v = f.v[i];
           data.push(x+v[0], y+v[1], z+v[2], c[0]+tint, c[1]+tint, c[2]+tint, f.s);
         }
@@ -177,6 +178,8 @@
 
   const p = { x: 16, y: 10, z: 16, vy: 0, yaw: 0, pitch: -0.2, ground: false, sel: 1 };
   const keys = {};
+  let playing = false;
+
   const setSlot = n => {
     p.sel = n;
     document.querySelectorAll('.slot').forEach(el => el.classList.toggle('active', +el.dataset.type === n));
@@ -188,19 +191,44 @@
     if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 6) setSlot(n); }
     if (e.code === 'KeyX') act(true);
     if (e.code === 'KeyE') act(false);
+    if (e.code === 'Escape') { playing = false; overlay.style.display = 'flex'; }
   };
   window.onkeyup = e => keys[e.code] = false;
 
   const overlay = document.getElementById('overlay');
-  document.getElementById('startBtn').onclick = () => canvas.requestPointerLock();
-  document.onpointerlockchange = () => overlay.style.display = document.pointerLockElement === canvas ? 'none' : 'flex';
-  document.onmousemove = e => {
-    if (document.pointerLockElement !== canvas) return;
-    p.yaw -= e.movementX * 0.0025;
-    p.pitch = Math.max(-1.52, Math.min(1.52, p.pitch - e.movementY * 0.0025));
+  document.getElementById('startBtn').onclick = () => {
+    playing = true;
+    overlay.style.display = 'none';
+    if (canvas.requestPointerLock) {
+      try { canvas.requestPointerLock(); } catch (err) {}
+    }
   };
+
+  document.onpointerlockchange = () => {
+    if (document.pointerLockElement === canvas) {
+      playing = true;
+      overlay.style.display = 'none';
+    }
+  };
+
+  let lastX = null, lastY = null;
+  document.onmousemove = e => {
+    if (!playing) return;
+    if (document.pointerLockElement === canvas) {
+      p.yaw -= e.movementX * 0.0025;
+      p.pitch = Math.max(-1.52, Math.min(1.52, p.pitch - e.movementY * 0.0025));
+    } else {
+      if (lastX !== null) {
+        p.yaw -= (e.clientX - lastX) * 0.005;
+        p.pitch = Math.max(-1.52, Math.min(1.52, p.pitch - (e.clientY - lastY) * 0.005));
+      }
+      lastX = e.clientX;
+      lastY = e.clientY;
+    }
+  };
+
   window.onmousedown = e => {
-    if (document.pointerLockElement !== canvas) return;
+    if (!playing) return;
     if (e.button === 0) act(true);
     if (e.button === 2) act(false);
   };
@@ -253,10 +281,15 @@
       canvas.width = innerWidth; canvas.height = innerHeight;
       gl.viewport(0, 0, canvas.width, canvas.height);
     }
-    if (document.pointerLockElement === canvas) {
+    if (playing) {
       const spd = (keys['ShiftLeft'] || keys['ShiftRight']) ? 7.5 : 4.8;
       const fwd = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
       const rgt = (keys['KeyD'] ? 1 : 0) - (keys['KeyA'] ? 1 : 0);
+      if (keys['ArrowLeft']) p.yaw += 2.2 * dt;
+      if (keys['ArrowRight']) p.yaw -= 2.2 * dt;
+      if (keys['ArrowUp']) p.pitch = Math.min(1.52, p.pitch + 1.8 * dt);
+      if (keys['ArrowDown']) p.pitch = Math.max(-1.52, p.pitch - 1.8 * dt);
+
       let mx = -Math.sin(p.yaw) * fwd + Math.cos(p.yaw) * rgt;
       let mz = -Math.cos(p.yaw) * fwd - Math.sin(p.yaw) * rgt;
       const l = Math.hypot(mx, mz);
